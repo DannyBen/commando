@@ -195,19 +195,19 @@ func TestFailedSavesAndRestoredSessionsDoNotAnnounceSuccess(t *testing.T) {
 	if v.paletteInteraction() != p || !slices.Equal(recorder.played, []sound.Name{sound.Closed}) {
 		t.Fatal("restoring palette added an opening cue", recorder.played)
 	}
-	// A save carrying a footer message leaves its cue to the existing message owner.
+	// Successful save always announces closing, regardless of status text.
 	send(pressed(key.NameEscape))
 	v.startSettingsWidget("appearance.font")
 	s = v.settingsInteraction()
 	recorder.played = nil
 	s.pending = true
 	v.acceptSettingsSave(s, "Restart Commando", nil)
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageInfo}) {
-		t.Fatal("save result did not arbitrate its message against the close cue", recorder.played)
+	if !slices.Equal(recorder.played, []sound.Name{sound.Closed}) {
+		t.Fatal("save status text changed the close cue", recorder.played)
 	}
 	send()
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageInfo}) {
-		t.Fatal("save message did not own its single cue", recorder.played)
+	if !slices.Equal(recorder.played, []sound.Name{sound.Closed}) {
+		t.Fatal("save rendering replayed its cue", recorder.played)
 	}
 }
 

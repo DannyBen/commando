@@ -17,7 +17,6 @@ import (
 
 func (v *view) showFeedback(index int, kind feedback.Kind, text string) {
 	v.panels[index].feedback.Show(kind, text)
-	v.announceFeedback(kind)
 	v.panels[index].feedback.Acknowledge()
 }
 
@@ -45,11 +44,10 @@ func (v *view) backgroundFeedback(index int) func(feedback.Kind, string) {
 }
 
 func (v *view) pollFeedback() {
-	defer v.beginSoundAction()()
 	for i := range v.panels {
 		select {
 		case message := <-v.panels[i].pendingFeedback:
-			v.showFeedback(i, message.Kind, message.Text)
+			v.announceResult(i, message.Kind, message.Text)
 		default:
 		}
 	}
@@ -59,14 +57,8 @@ func (v *view) dismissFeedback() {
 	if _, ok := v.interaction.current.(*sizeSession); ok {
 		return // Ignored input must not erase active calculation progress.
 	}
-	dismissed := false
 	for i := range v.panels {
-		dismissed = dismissed || v.panels[i].feedback.Current() != nil
 		v.panels[i].feedback.Dismiss()
-	}
-	// Repeated handling of one input must not stop the action's new cue.
-	if dismissed && v.sounds != nil {
-		v.sounds.Stop()
 	}
 }
 
@@ -157,7 +149,13 @@ func (v *view) panelFooter(gtx layout.Context, index, height int) layout.Dimensi
 	}, false)
 }
 
-// Message creation owns its announcement. Rendering and animation stay silent.
+// Only an operation's outcome requests audio. Status labels, prompts and
+// cancellation messages use showFeedback and never produce a second cue.
+func (v *view) announceResult(index int, kind feedback.Kind, text string) {
+	v.showFeedback(index, kind, text)
+	v.announceFeedback(kind)
+}
+
 func (v *view) announceFeedback(kind feedback.Kind) {
 	event := eventMessageInfo
 	switch kind {

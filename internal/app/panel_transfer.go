@@ -70,7 +70,7 @@ func (v *view) choosePanelDestination(source, target, excluded int, options []st
 	var offer func(int)
 	offer = func(target int) {
 		p := &v.panels[target]
-		v.startInlineActions(target, p.selected+1, "", "", options, func(choice int) {
+		v.placeInlineActions(target, p.selected+1, "", "", options, func(choice int) {
 			choose(target, choice)
 		}, func() { v.active = source })
 		v.inlineInteraction().selected = selected
@@ -88,7 +88,6 @@ func (v *view) choosePanelDestination(source, target, excluded int, options []st
 				return
 			}
 			selected = v.inlineInteraction().selected
-			v.stopInlineActions(true)
 			v.active = next
 			offer(next)
 		}

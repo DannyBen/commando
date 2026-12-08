@@ -61,7 +61,7 @@ func (v *view) startDeepSearch(panelIndex int, query string) {
 	d := &deepFilter{root: p.path, query: query, matches: make(map[string]bool), started: time.Now(), searching: true, cancel: cancel, ctx: ctx}
 	if v.loader == nil || !v.loader.submit(loadRequest{panel: panelIndex, deepSearch: &deepSearchRequest{ctx: ctx, filter: d, dirs: []string{p.path}}, action: actionBrowse}) {
 		cancel()
-		v.showFeedback(panelIndex, feedback.Error, "Cannot search")
+		v.announceResult(panelIndex, feedback.Error, "Cannot search")
 		return
 	}
 	if previous != nil {
@@ -95,7 +95,7 @@ func (v *view) acceptDeepSearch(result loadResult) {
 		}
 		if result.err != nil {
 			v.clearDeepSearch(i)
-			v.showFeedback(i, feedback.Error, readError(result.err))
+			v.announceResult(i, feedback.Error, readError(result.err))
 			return
 		}
 		for _, path := range result.deepMatches {

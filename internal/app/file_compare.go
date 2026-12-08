@@ -21,14 +21,14 @@ func (v *view) compareSelectedFile() {
 	rules := v.settingsValues.ProgramRules(settings.CompareCollection)
 	match := settings.MatchProgram(rules, source)
 	if match < 0 {
-		v.showFeedback(panel, feedback.Warning, "No matching compare program")
+		v.announceResult(panel, feedback.Warning, "No matching compare program")
 		return
 	}
 	rule := rules[match]
 	v.chooseFileTarget("Compare", func(target, row int) {
 		args, err := settings.CompareArguments(rule.Arguments, source, v.panels[target].nativeFilePath(row))
 		if err != nil {
-			v.showFeedback(panel, feedback.Error, "Invalid compare arguments")
+			v.announceResult(panel, feedback.Error, "Invalid compare arguments")
 			return
 		}
 		launch := settings.EditorLaunch{Program: rule.Program, Arguments: args}

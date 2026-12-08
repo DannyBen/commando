@@ -60,7 +60,7 @@ func (v *view) acceptFavoriteRead(result loadResult) {
 	}
 	if result.err != nil {
 		v.panels[s.panel] = s.previous
-		v.showFeedback(s.panel, feedback.Error, "Cannot read favorites")
+		v.announceResult(s.panel, feedback.Error, "Cannot read favorites")
 		v.interaction.focusPending = true
 		return
 	}
@@ -117,7 +117,7 @@ func (v *view) acceptFavoriteWrite(result loadResult) {
 	n.pending, v.nameEditor.ReadOnly = false, false
 	if result.err != nil && result.created.Name == "" {
 		n.err, n.focused = result.err, false
-		v.showFeedback(n.panel, feedback.Error, n.errorText(result.err))
+		v.announceResult(n.panel, feedback.Error, n.errorText(result.err))
 		return
 	}
 	n.finished = true
@@ -144,9 +144,9 @@ func (v *view) acceptFavoriteWrite(result loadResult) {
 		}
 	}
 	if result.err != nil {
-		v.showFeedback(n.panel, feedback.Warning, "Added; refresh failed")
+		v.announceResult(n.panel, feedback.Warning, "Added; refresh failed")
 	} else {
-		v.showFeedback(n.panel, feedback.Success, "Favorite added")
+		v.announceResult(n.panel, feedback.Success, "Favorite added")
 	}
 }
 

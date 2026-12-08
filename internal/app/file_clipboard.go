@@ -45,7 +45,7 @@ func (v *view) copySelectedFilenames(gtx layout.Context) {
 
 func (v *view) copySelectionText(gtx layout.Context, values []string, message string) {
 	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(strings.Join(values, "\n")))})
-	v.showFeedback(v.active, feedback.Success, message)
+	v.announceResult(v.active, feedback.Success, message)
 }
 
 type fileClipboardRequest struct {

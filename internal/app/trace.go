@@ -18,7 +18,7 @@ func (v *view) applyTraceSettings() {
 	if err := diagnostics.Configure(v.activeDataFolder, mask); err != nil {
 		if v.traceError != err.Error() {
 			v.traceError = err.Error()
-			v.showFeedback(v.active, feedback.Error, "Cannot open trace log")
+			v.announceResult(v.active, feedback.Error, "Cannot open trace log")
 		}
 	} else {
 		v.traceError = ""

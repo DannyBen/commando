@@ -134,22 +134,22 @@ func (v *view) acceptRemoval(result loadResult) {
 		if count > 0 {
 			message = fmt.Sprintf("%d %s; %s", count, outcome, message)
 		}
-		v.showFeedback(result.request.panel, feedback.Error, message)
+		v.announceResult(result.request.panel, feedback.Error, message)
 		return
 	}
 	if refreshFailed {
-		v.showFeedback(result.request.panel, feedback.Warning, fmt.Sprintf("%d %s; refresh failed", count, outcome))
+		v.announceResult(result.request.panel, feedback.Warning, fmt.Sprintf("%d %s; refresh failed", count, outcome))
 		return
 	}
 	if result.removed.Incomplete {
-		v.showFeedback(result.request.panel, feedback.Warning, fmt.Sprintf("%d %s; %d remaining", count, outcome, len(result.request.removal.names)-count))
+		v.announceResult(result.request.panel, feedback.Warning, fmt.Sprintf("%d %s; %d remaining", count, outcome, len(result.request.removal.names)-count))
 		return
 	}
 	message := "Item " + outcome
 	if count != 1 {
 		message = fmt.Sprintf("%d items %s", count, outcome)
 	}
-	v.showFeedback(result.request.panel, feedback.Success, message)
+	v.announceResult(result.request.panel, feedback.Success, message)
 }
 
 func (p *panel) removeEntries(names []string) {

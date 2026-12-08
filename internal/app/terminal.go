@@ -43,5 +43,5 @@ func (v *view) acceptTerminalLaunch(result loadResult) {
 	} else if errors.Is(result.err, os.ErrNotExist) {
 		message = "Terminal path not found"
 	}
-	v.showFeedback(result.request.panel, feedback.Error, message)
+	v.announceResult(result.request.panel, feedback.Error, message)
 }

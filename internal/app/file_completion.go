@@ -21,9 +21,9 @@ func (v *view) acceptFileOperation(result loadResult) {
 			if result.clipboard.Archive != nil {
 				count = len(result.clipboard.Archive.Names)
 			}
-			v.showFeedback(result.request.panel, feedback.Info, fmt.Sprintf("%d %s to clipboard", count, verb))
+			v.announceResult(result.request.panel, feedback.Info, fmt.Sprintf("%d %s to clipboard", count, verb))
 		} else {
-			v.showFeedback(result.request.panel, feedback.Error, fileTransferError(result.err))
+			v.announceResult(result.request.panel, feedback.Error, fileTransferError(result.err))
 		}
 		return
 	}
@@ -114,13 +114,13 @@ func (v *view) showTransferResult(result loadResult, refreshFailed bool) {
 		} else if summary.Partial > 0 {
 			message = fmt.Sprintf("%d partial; %s", summary.Partial, message)
 		}
-		v.showFeedback(panel, feedback.Error, message)
+		v.announceResult(panel, feedback.Error, message)
 	} else if result.retainedCopies > 0 {
-		v.showFeedback(panel, feedback.Warning, fmt.Sprintf("%d moved; sources retained", count))
+		v.announceResult(panel, feedback.Warning, fmt.Sprintf("%d moved; sources retained", count))
 	} else if result.clipboardErr != nil {
-		v.showFeedback(panel, feedback.Warning, fmt.Sprintf("%d moved; clipboard update failed", count))
+		v.announceResult(panel, feedback.Warning, fmt.Sprintf("%d moved; clipboard update failed", count))
 	} else if refreshFailed {
-		v.showFeedback(panel, feedback.Warning, fmt.Sprintf("%d %s; refresh failed", count, verb))
+		v.announceResult(panel, feedback.Warning, fmt.Sprintf("%d %s; refresh failed", count, verb))
 	} else if result.transferred.Aborted {
 		message := "Transfer stopped"
 		if count > 0 {
@@ -128,17 +128,17 @@ func (v *view) showTransferResult(result loadResult, refreshFailed bool) {
 		} else if summary.Partial > 0 {
 			message = fmt.Sprintf("%d partial; operation stopped", summary.Partial)
 		}
-		v.showFeedback(panel, feedback.Info, message)
+		v.announceResult(panel, feedback.Info, message)
 	} else if summary.Partial > 0 {
-		v.showFeedback(panel, feedback.Warning, "Transfer partly completed")
+		v.announceResult(panel, feedback.Warning, "Transfer partly completed")
 	} else if summary.Failed > 0 || summary.Unfinished > 0 {
 		message := "Transfer incomplete"
 		if count > 0 {
 			message = fmt.Sprintf("%d transferred; transfer incomplete", count)
 		}
-		v.showFeedback(panel, feedback.Warning, message)
+		v.announceResult(panel, feedback.Warning, message)
 	} else if summary.Skipped > 0 {
-		v.showFeedback(panel, feedback.Warning, fmt.Sprintf("%d transferred; %d skipped", count, summary.Skipped))
+		v.announceResult(panel, feedback.Warning, fmt.Sprintf("%d transferred; %d skipped", count, summary.Skipped))
 	} else {
 		verb := "copied"
 		if result.transferMove {
@@ -149,6 +149,6 @@ func (v *view) showTransferResult(result loadResult, refreshFailed bool) {
 				verb = "shortcut created"
 			}
 		}
-		v.showFeedback(panel, feedback.Success, fmt.Sprintf("%d %s", count, verb))
+		v.announceResult(panel, feedback.Success, fmt.Sprintf("%d %s", count, verb))
 	}
 }

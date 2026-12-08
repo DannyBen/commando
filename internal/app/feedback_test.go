@@ -40,7 +40,7 @@ func (s *recordedSounds) Play(name sound.Name, volume float64) {
 }
 func (s *recordedSounds) Stop() { s.stops++ }
 
-func TestMessageSoundsStartImmediatelyAndDoNotRepeat(t *testing.T) {
+func TestOperationResultSoundsStartOnceAndDismissalDoesNotStopAudio(t *testing.T) {
 	for _, tc := range []struct {
 		kind feedback.Kind
 		cue  sound.Name
@@ -54,7 +54,7 @@ func TestMessageSoundsStartImmediatelyAndDoNotRepeat(t *testing.T) {
 		recorded := &recordedSounds{}
 		v.sounds = recorded
 		send, advance := panelInputFrames(v)
-		v.showFeedback(0, tc.kind, "Å文Z")
+		v.announceResult(0, tc.kind, "Å文Z")
 		send()
 		if len(recorded.played) != 1 || recorded.played[0] != tc.cue {
 			t.Fatalf("initial cue for kind %v: %v", tc.kind, recorded.played)
@@ -69,13 +69,13 @@ func TestMessageSoundsStartImmediatelyAndDoNotRepeat(t *testing.T) {
 			t.Fatal("typing, completion or cursor blink replayed sound")
 		}
 		send(pressed(key.NameRightArrow))
-		if recorded.stops == 0 || v.active != 1 || v.panels[0].feedback.Current() != nil {
-			t.Fatal("dismissal did not stop audio and perform normal navigation")
+		if recorded.stops != 0 || v.active != 1 || v.panels[0].feedback.Current() != nil {
+			t.Fatal("dismissal interrupted audio or consumed navigation")
 		}
 		if len(recorded.played) != 2 || recorded.played[1] != sound.Navigation {
-			t.Fatal("navigation did not replace the dismissed message sound")
+			t.Fatal("navigation did not request its own cue")
 		}
-		v.showFeedback(1, tc.kind, "ABCDE")
+		v.announceResult(1, tc.kind, "ABCDE")
 		send()
 		if len(recorded.played) != 3 || recorded.played[2] != tc.cue {
 			t.Fatal("new message did not play its initial cue")

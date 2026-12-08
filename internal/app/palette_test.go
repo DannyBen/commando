@@ -72,7 +72,7 @@ func TestPaletteOpensActiveDataFolderInOriginatingPanel(t *testing.T) {
 	if message := v.panels[1].feedback.Current(); message == nil || message.Kind != feedback.Info || message.Text != "Data folder" {
 		t.Fatal("data-folder command did not identify the folder through Info feedback")
 	}
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageInfo}) {
+	if !slices.Equal(recorder.played, []sound.Name{sound.DirectoryNavigation}) {
 		t.Fatal("data-folder dispatch and completion played competing sounds", recorder.played)
 	}
 }

@@ -72,7 +72,6 @@ func (v *view) dispatchNative(invalidate func()) {
 }
 
 func (v *view) completeNative(completion shellCompletion) bool {
-	defer v.beginSoundAction()()
 	if !v.finishInteraction(completion.session) {
 		return false
 	}
@@ -95,7 +94,7 @@ func (v *view) completeNative(completion shellCompletion) bool {
 		case errors.Is(completion.err, fs.ErrNotExist):
 			message = "Item not found"
 		}
-		v.showFeedback(completion.session.panel, feedback.Error, message)
+		v.announceResult(completion.session.panel, feedback.Error, message)
 	}
 	if completion.err == nil && completion.session.request.action == shellDrag {
 		panel := completion.session.panel
@@ -107,9 +106,9 @@ func (v *view) completeNative(completion shellCompletion) bool {
 			}
 			v.panels[panel].feedback.Acknowledge()
 		case completion.result.Effect&1 != 0:
-			v.showFeedback(panel, feedback.Success, "Drop accepted")
+			v.announceResult(panel, feedback.Success, "Drop accepted")
 		default:
-			v.showFeedback(panel, feedback.Info, "Drop not accepted")
+			v.announceResult(panel, feedback.Info, "Drop not accepted")
 		}
 	}
 	if !completion.result.Cancelled {

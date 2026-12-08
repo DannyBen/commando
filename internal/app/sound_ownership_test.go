@@ -32,7 +32,7 @@ func TestPaletteNavigationHandsSoundToItsOutcome(t *testing.T) {
 			}
 			request := <-v.loader.requests
 			result := loadResult{request: request, directory: browser.Directory{Path: v.activeDataFolder}}
-			want := sound.MessageInfo
+			want := sound.DirectoryNavigation
 			switch outcome {
 			case "navigation":
 				result.request.successMessage = ""

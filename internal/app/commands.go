@@ -223,13 +223,14 @@ func defaultCommands() []command {
 		case helpCommandID:
 			*c = c.withSoundState(func(v *view) bool { return !v.helpHidden }, eventWidgetOpened)
 		case "panel.add_left", "panel.add_right", "panel.reopen_closed":
-			*c = c.withSound(eventWidgetOpened)
+			c.soundEvent = eventSoundOwned
 		case "panel.close":
-			*c = c.withSound(eventWidgetClosed)
+			c.soundEvent = eventSoundOwned
 		case "application.open_data_folder", "application.toggle_full_screen",
 			"application.increase_width", "application.decrease_width", "application.increase_height", "application.decrease_height":
 			c.soundEvent = eventSoundOwned
-		case "file.edit", "file.compare", "entry.open", "entry.rename", "entry.copy", "entry.copy_filenames", "entry.copy_paths", "entry.cut",
+		case "navigation.edit_location", "view.filter_files", "view.deep_filter", "application.command_palette",
+			"file.edit", "file.compare", "entry.open", "entry.rename", "entry.copy", "entry.copy_filenames", "entry.copy_paths", "entry.cut",
 			"entry.paste", "entry.paste_shortcut", "entry.duplicate", "entry.pack_zip", "entry.unpack_zip",
 			"entry.copy_to_panel", "entry.move_to_panel", "entry.copy_left", "entry.copy_right", "entry.move_left", "entry.move_right",
 			"entry.recycle", "entry.delete_permanently", "entry.new_file", "entry.new_folder", "entry.context_menu", "entry.properties",
@@ -328,7 +329,6 @@ func (v *view) executeCommand(gtx layout.Context, c command) {
 	if strings.HasPrefix(c.id, "entry.") && c.id != "entry.open" {
 		v.clearDeepSearch(v.active)
 	}
-	defer v.beginSoundAction()()
 	before := false
 	if c.soundState != nil {
 		before = c.soundState(v)
@@ -343,7 +343,11 @@ func (v *view) executeCommand(gtx layout.Context, c command) {
 	}
 	accepted := false
 	if c.toggleSetting != "" {
+		before := v.currentBooleanSetting(c.toggleSetting)
 		v.toggleBooleanSetting(c.toggleSetting)
+		if v.currentBooleanSetting(c.toggleSetting) != before && !v.previewSoundSetting(c.toggleSetting) {
+			v.announceBoolean(!before)
+		}
 	} else if c.execute != nil {
 		c.execute(v)
 		accepted = true

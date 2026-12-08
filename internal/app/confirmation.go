@@ -80,7 +80,6 @@ func (s *confirmationSession) releaseInvocationKeys(gtx layout.Context, previous
 	}
 }
 func (v *view) finishConfirmation(gtx layout.Context, s *confirmationSession, accept bool) {
-	defer v.beginSoundAction()()
 	if !v.resolveInteraction(s, accept) {
 		return
 	}
@@ -89,8 +88,6 @@ func (v *view) finishConfirmation(gtx layout.Context, s *confirmationSession, ac
 		if s.accept != nil {
 			s.accept(gtx)
 		}
-	} else {
-		v.announceInteraction(eventCancelled)
 	}
 	v.interaction.focusPending = true
 	v.focusInteraction(gtx)

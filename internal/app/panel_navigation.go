@@ -28,16 +28,25 @@ func (v *view) switchPanelTo(target int) {
 
 func (v *view) focusPanel(target int, reveal bool) {
 	changed := target != v.active
+	v.activatePanel(target, reveal)
+	if changed {
+		v.announceInteraction(eventSelectionChanged)
+	}
+}
+
+// Compound navigation announces arrival after loading, without a panel tick.
+func (v *view) activatePanel(target int, reveal bool) {
+	changed := target != v.active
 	if target != v.active && v.inlineInteraction() != nil {
-		v.cancelInlineActions()
+		a := v.stopInlineActions(true)
+		if a.cancel != nil {
+			a.cancel()
+		}
 	}
 	v.panels[v.active].prefix = ""
 	v.active = target
-	if changed {
-		if reveal {
-			v.panels[target].reveal = true
-		}
-		v.announceInteraction(eventSelectionChanged)
+	if changed && reveal {
+		v.panels[target].reveal = true
 	}
 }
 

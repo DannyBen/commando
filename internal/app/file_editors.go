@@ -54,11 +54,11 @@ func (v *view) editSelectedFiles() {
 	p := &v.panels[v.active]
 	launches, unmatched, err := settings.EditorLaunches(v.settingsValues.EditorRules(), p.selectedEditorFiles())
 	if err != nil {
-		v.showFeedback(v.active, feedback.Error, "Invalid editor arguments")
+		v.announceResult(v.active, feedback.Error, "Invalid editor arguments")
 		return
 	}
 	if len(launches) == 0 {
-		v.showFeedback(v.active, feedback.Warning, "No matching editor")
+		v.announceResult(v.active, feedback.Warning, "No matching editor")
 		return
 	}
 	request := loadRequest{panel: v.active, path: p.path, editor: &editorRequest{launches: launches, unmatched: unmatched}}
@@ -75,9 +75,9 @@ func (v *view) acceptEditorLaunch(result loadResult) {
 			if errors.Is(result.err, os.ErrPermission) {
 				message = "Compare program access denied"
 			}
-			v.showFeedback(result.request.panel, feedback.Error, message)
+			v.announceResult(result.request.panel, feedback.Error, message)
 		} else {
-			v.showFeedback(result.request.panel, feedback.Success, "Files sent to compare program")
+			v.announceResult(result.request.panel, feedback.Success, "Files sent to compare program")
 		}
 		return
 	}
@@ -89,10 +89,10 @@ func (v *view) acceptEditorLaunch(result loadResult) {
 		} else if errors.Is(result.err, os.ErrPermission) {
 			message = "Editor access denied"
 		}
-		v.showFeedback(result.request.panel, feedback.Error, message)
+		v.announceResult(result.request.panel, feedback.Error, message)
 	case result.request.editor.unmatched > 0:
-		v.showFeedback(result.request.panel, feedback.Warning, fmt.Sprintf("%d files lack editor", result.request.editor.unmatched))
+		v.announceResult(result.request.panel, feedback.Warning, fmt.Sprintf("%d files lack editor", result.request.editor.unmatched))
 	default:
-		v.showFeedback(result.request.panel, feedback.Success, "Files sent to editor")
+		v.announceResult(result.request.panel, feedback.Success, "Files sent to editor")
 	}
 }

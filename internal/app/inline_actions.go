@@ -31,6 +31,14 @@ func (v *view) startInlineActions(panel, row int, title, detail string, options 
 	if !v.interaction.idle() {
 		return
 	}
+	v.placeInlineActions(panel, row, title, detail, options, choose, cancel)
+}
+
+// Moving an existing choice updates its session without closing or opening it.
+func (v *view) placeInlineActions(panel, row int, title, detail string, options []string, choose func(int), cancel func()) {
+	if !v.interaction.idle() && v.inlineInteraction() == nil {
+		return
+	}
 	var headers []string
 	for _, value := range []string{title, detail} {
 		if value != "" {
@@ -41,8 +49,14 @@ func (v *view) startInlineActions(panel, row int, title, detail string, options 
 		return
 	}
 	p := &v.panels[panel]
-	v.startInteraction(&inlineActionSession{panel: panel, row: max(0, min(row, len(p.items))), subjectRow: -1, headers: headers,
-		options: options, choose: choose, cancel: cancel, previousPosition: p.list.Position, previousReveal: p.reveal})
+	next := &inlineActionSession{panel: panel, row: max(0, min(row, len(p.items))), subjectRow: -1, headers: headers,
+		options: options, choose: choose, cancel: cancel, previousPosition: p.list.Position, previousReveal: p.reveal}
+	if current := v.inlineInteraction(); current != nil {
+		v.restoreInlinePosition(current)
+		*current = *next
+	} else {
+		v.startInteraction(next)
+	}
 	p.rows = make(map[int]*fileRow)
 	p.prefix, p.reveal = "", true
 }
@@ -51,6 +65,12 @@ func (a *inlineActionSession) count() int { return len(a.headers) + len(a.option
 
 func (v *view) stopInlineActions(accept bool) *inlineActionSession {
 	a := v.inlineInteraction()
+	v.restoreInlinePosition(a)
+	v.resolveInteraction(a, accept)
+	return a
+}
+
+func (v *view) restoreInlinePosition(a *inlineActionSession) {
 	p := &v.panels[a.panel]
 	p.list.Position, p.reveal = a.previousPosition, a.previousReveal
 	if a.fileTarget == nil && a.subjectRow >= 0 && a.subjectRow < len(p.items) {
@@ -58,8 +78,6 @@ func (v *view) stopInlineActions(accept bool) *inlineActionSession {
 		p.markRange = nil
 	}
 	p.rows = make(map[int]*fileRow)
-	v.resolveInteraction(a, accept)
-	return a
 }
 
 func (v *view) cancelInlineActions() {
@@ -127,10 +145,6 @@ func (v *view) inlineActionKey(gtx layout.Context, ke key.Event) {
 }
 
 func (v *view) navigateInlineActions(direction int, cycle bool) {
-	defer v.beginSoundAction()()
-	previousHandoff := v.soundAction.handoff
-	v.soundAction.handoff = true
-	defer func() { v.soundAction.handoff = previousHandoff }()
 	if navigate := v.inlineInteraction().navigate; navigate != nil {
 		previous := v.active
 		navigate(direction, cycle)

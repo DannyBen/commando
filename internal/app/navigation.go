@@ -104,7 +104,6 @@ func (v *view) queueLoad(request loadRequest) bool {
 }
 
 func (v *view) pollLoads() {
-	defer v.beginSoundAction()() // Simultaneous completions announce the strongest result.
 	if v.loader == nil {
 		return
 	}
@@ -127,7 +126,6 @@ func (v *view) acceptLoad(result loadResult) {
 			defer func() { receipt.accepted = true }()
 		}
 	}
-	defer v.beginSoundAction()()
 	if result.request.gitRead != nil {
 		v.acceptGitRead(result)
 		return
@@ -263,7 +261,7 @@ func (v *view) acceptLoad(result loadResult) {
 		if result.request.historyVisit && os.IsNotExist(result.err) {
 			v.visited.forget(result.request.path)
 		}
-		v.showFeedback(result.request.panel, feedback.Error, readError(result.err))
+		v.announceResult(result.request.panel, feedback.Error, readError(result.err))
 		return
 	}
 	if result.request.historySearch == nil && !result.request.refresh && !result.directory.Drives && result.directory.ArchiveFolder == "" {
@@ -348,11 +346,14 @@ func (v *view) acceptLoad(result loadResult) {
 		p.reveal = p.selected >= 0
 	}
 	if result.pathMissing {
-		v.showFeedback(result.request.panel, feedback.Warning, "Path not found")
-	} else if result.request.successMessage != "" {
-		v.showFeedback(result.request.panel, feedback.Info, result.request.successMessage)
-	} else if result.request.announceNavigation {
-		v.announceInteraction(eventDirectoryNavigation)
+		v.announceResult(result.request.panel, feedback.Warning, "Path not found")
+	} else {
+		if result.request.successMessage != "" {
+			v.showFeedback(result.request.panel, feedback.Info, result.request.successMessage)
+		}
+		if result.request.announceNavigation {
+			v.announceInteraction(eventDirectoryNavigation)
+		}
 	}
 	if result.request.fileDraft != nil {
 		v.pendingNameDraft = &result
@@ -474,11 +475,11 @@ func (v *view) openAdjacent(direction int) {
 	}
 	location, selectName := p.selectedLocation()
 	if target < 0 || target >= len(v.panels) {
-		if !v.addPanel(direction) {
+		if !v.clonePanel(direction) {
 			return
 		}
 	} else {
-		v.switchPanel(direction)
+		v.activatePanel(target, true)
 	}
 	v.loadLocation(v.active, location, selectName)
 	v.panels[v.active].prefix = ""

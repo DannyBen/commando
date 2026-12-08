@@ -10,24 +10,6 @@ import (
 	"time"
 )
 
-func TestPendingAudioIsReplacedAndStopDropsIt(t *testing.T) {
-	p := &Player{requests: make(chan playback, 1), stop: make(chan struct{})}
-	p.Play(Opened, 50)
-	p.Play(Closed, 50)
-	p.Play(Click, 30)
-	if len(p.requests) != 1 {
-		t.Fatal("audio accumulated in a queue")
-	}
-	if request := <-p.requests; request.name != Closed || request.volume != 50 {
-		t.Fatal("equal priority did not replace, or lower priority replaced pending audio")
-	}
-	p.Play(Opened, 50)
-	p.Stop()
-	if request := <-p.requests; request.name != "" {
-		t.Fatal("Stop retained pending audio")
-	}
-}
-
 // Model Oto's asynchronous reader and the join performed by PauseAndStopReading.
 type testPlayback struct {
 	reader              io.Reader
@@ -74,10 +56,7 @@ func (o *testOutput) newPlayer(r io.Reader) audioPlayback {
 		select {
 		case <-o.current.stopped:
 		default:
-			source := o.current.reader.(*releaseReader)
-			source.mu.Lock()
-			o.overlap.Store(o.overlap.Load() || source.releaseStart < 0)
-			source.mu.Unlock()
+			o.overlap.Store(true)
 		}
 	}
 	p := &testPlayback{reader: r, packet: make(chan []byte, 1), quit: make(chan struct{}), done: make(chan struct{}), stopped: make(chan struct{})}
@@ -128,117 +107,121 @@ func assertPlaybackStopped(t *testing.T, player *testPlayback) {
 	}
 }
 
-func assertPlaybackReleasing(t *testing.T, player *testPlayback) {
+func waitAudioIdle(t *testing.T, p *Player) {
 	t.Helper()
-	select {
-	case <-player.stopped:
-		t.Fatal("replacement abruptly stopped the outgoing sound")
-	default:
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		p.mu.Lock()
+		busy := p.busy
+		p.mu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
-	source := player.reader.(*releaseReader)
-	source.mu.Lock()
-	released := source.releaseStart >= 0
-	source.mu.Unlock()
-	if !released {
-		t.Fatal("replacement did not release the outgoing sound")
+	t.Fatal("audio did not become idle")
+}
+
+func TestFirstPendingSoundWins(t *testing.T) {
+	p := &Player{requests: make(chan playback, 1), stop: make(chan struct{})}
+	p.Play(Navigation, 30)
+	p.Play(MessageError, 100)
+	if got := <-p.requests; got.name != Navigation || got.volume != 30 || len(p.requests) != 0 {
+		t.Fatal("incoming sound replaced the first pending cue", got)
 	}
 }
 
-func assertPlaybackReleased(t *testing.T, player *testPlayback) {
-	t.Helper()
-	assertPlaybackReleasing(t, player)
-	source := player.reader.(*releaseReader)
-	tail, err := io.ReadAll(source)
-	if err != nil || len(tail) < 2 || binary.LittleEndian.Uint16(tail[len(tail)-2:]) != 0 {
-		t.Fatal("outgoing sound did not finish its release at silence", err)
+func TestPlayingSoundFinishesWithoutInterferenceOrDeferredCues(t *testing.T) {
+	for _, first := range []Name{Navigation, Opened, MessageError} {
+		t.Run(string(first), func(t *testing.T) {
+			p, o := testPlayer(t)
+			before := bytes.Clone(p.sounds[first])
+			p.Play(first, 50)
+			active, packet := nextPlayback(t, o)
+			if !bytes.Equal(packet, before[:len(packet)]) || active.volume != .5 {
+				t.Fatal("playback changed cached PCM or master volume")
+			}
+			for _, incoming := range []Name{MessageError, MessageWarning, Opened, Click, Navigation, first} {
+				p.Play(incoming, 100)
+			}
+			if len(p.requests) != 0 || len(o.players) != 0 {
+				t.Fatal("busy requests queued or started another player")
+			}
+			select {
+			case <-active.stopped:
+				t.Fatal("incoming sound interrupted playback")
+			default:
+			}
+			rest, err := io.ReadAll(active.reader)
+			if err != nil || !bytes.Equal(append(bytes.Clone(packet), rest...), before) {
+				t.Fatal("incoming sound shortened or faded the original cue", err)
+			}
+			active.finished.Store(true)
+			waitAudioIdle(t, p)
+			if len(o.players) != 0 {
+				t.Fatal("a rejected cue played after completion")
+			}
+			assertPlaybackStopped(t, active)
+			p.Play(Closed, 80)
+			next, _ := nextPlayback(t, o)
+			if next.volume != float64(masterGain(80)) || o.overlap.Load() {
+				t.Fatal("new idle playback overlapped or lost its volume")
+			}
+			p.Close()
+			assertPlaybackStopped(t, next)
+			if !bytes.Equal(before, p.sounds[first]) {
+				t.Fatal("cached PCM changed")
+			}
+		})
 	}
-	player.finished.Store(true)
 }
 
-func TestPlaybackUsesCachedPCMAndReplacesActiveSound(t *testing.T) {
+func TestConcurrentRequestsAdmitOnlyOneCue(t *testing.T) {
+	p := &Player{requests: make(chan playback, 1), stop: make(chan struct{})}
+	var submissions sync.WaitGroup
+	for range 100 {
+		submissions.Go(func() { p.Play(Click, 50) })
+	}
+	submissions.Wait()
+	if len(p.requests) != 1 {
+		t.Fatal("concurrent requests accumulated or were all lost")
+	}
+}
+
+func TestStopInterruptsAudioOnlyWhenExplicitlyRequested(t *testing.T) {
 	p, o := testPlayer(t)
-	before := bytes.Clone(p.sounds[Opened])
 	p.Play(Opened, 50)
-	first, packet := nextPlayback(t, o)
-	full, err := synthesize(cues[Opened].cue())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want bytes.Buffer
-	if err := binary.Write(&want, binary.LittleEndian, full); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(packet, want.Bytes()[:len(packet)]) || first.volume != .5 {
-		t.Fatal("playback did not use original PCM and master volume")
-	}
-	p.Play(Closed, 100)
-	second, _ := nextPlayback(t, o)
-	assertPlaybackReleased(t, first)
-	if second.volume != 1 {
-		t.Fatal("replacement lost master volume")
-	}
-	p.Close()
-	p.Close()
-	assertPlaybackStopped(t, second)
-	if !bytes.Equal(p.sounds[Opened], before) {
-		t.Fatal("playback changed the cached audio")
-	}
-}
-func TestStopJoinsReading(t *testing.T) {
-	p, o := testPlayer(t)
-	p.Play(Opened, 100)
 	active, _ := nextPlayback(t, o)
 	p.Stop()
-	select {
-	case <-active.stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Stop did not stop source reads")
-	}
-	p.Close()
+	waitAudioIdle(t, p)
 	assertPlaybackStopped(t, active)
-	select {
-	case <-o.players:
-		t.Fatal("Stop started another sound")
-	default:
+	p.Play(Navigation, 30)
+	next, _ := nextPlayback(t, o)
+	p.Close()
+	p.Close()
+	assertPlaybackStopped(t, next)
+	p.Play(MessageError, 100)
+	if len(o.players) != 0 || len(p.requests) != 0 {
+		t.Fatal("closed player accepted audio")
 	}
 }
 
-func TestStopClearsReleasingSoundsAsWellAsCurrentSound(t *testing.T) {
-	p, o := testPlayer(t)
-	p.Play(Opened, 100)
-	first, _ := nextPlayback(t, o)
-	p.Play(Closed, 100)
-	second, _ := nextPlayback(t, o)
-	assertPlaybackReleasing(t, first)
+func TestStopDropsPendingSound(t *testing.T) {
+	p := &Player{requests: make(chan playback, 1), stop: make(chan struct{})}
+	p.Play(Opened, 50)
 	p.Stop()
-	select {
-	case <-second.stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Stop did not stop current playback")
-	}
-	select {
-	case <-first.stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Stop did not stop the outgoing release")
-	}
-	p.Close()
-	if len(o.players) != 0 {
-		t.Fatal("Stop queued another sound")
+	if got := <-p.requests; !got.reset || got.name != "" || len(p.requests) != 0 {
+		t.Fatal("Stop retained pending playback", got)
 	}
 }
 
-func TestCompletedReleaseIsRetiredOnNextReplacement(t *testing.T) {
-	p, o := testPlayer(t)
-	p.Play(Opened, 100)
-	first, _ := nextPlayback(t, o)
-	p.Play(Closed, 100)
-	second, _ := nextPlayback(t, o)
-	assertPlaybackReleased(t, first)
-	p.Play(Opened, 100)
-	third, _ := nextPlayback(t, o)
-	assertPlaybackStopped(t, first)
-	assertPlaybackReleased(t, second)
-	p.Close()
-	assertPlaybackStopped(t, second)
-	assertPlaybackStopped(t, third)
+func TestInvalidAndMutedRequestsDoNotReservePlayback(t *testing.T) {
+	p := &Player{requests: make(chan playback, 1), stop: make(chan struct{})}
+	p.Play("unknown", 100)
+	p.Play(MessageError, 0)
+	p.Play(MessageError, -1)
+	p.Play(Click, 40)
+	if got := <-p.requests; got.name != Click {
+		t.Fatal("invalid request reserved playback", got)
+	}
 }

@@ -213,12 +213,12 @@ func (v *view) updateName(gtx layout.Context) {
 			}
 			if err != nil {
 				r.err = err
-				v.showFeedback(r.panel, feedback.Error, r.errorText(err))
+				v.announceResult(r.panel, feedback.Error, r.errorText(err))
 				continue
 			}
 			if v.loader == nil {
 				r.err = errors.ErrUnsupported
-				v.showFeedback(r.panel, feedback.Error, r.errorText(r.err))
+				v.announceResult(r.panel, feedback.Error, r.errorText(r.err))
 				continue
 			}
 			request := loadRequest{panel: r.panel, path: r.path, archiveFolder: r.archiveFolder, locations: v.fileOperationLocations()}
@@ -313,7 +313,7 @@ func (v *view) acceptName(result loadResult) {
 		return
 	}
 	if result.err != nil && result.created.Name == "" {
-		v.showFeedback(r.panel, feedback.Error, r.errorText(result.err))
+		v.announceResult(r.panel, feedback.Error, r.errorText(result.err))
 		v.panels[r.panel].reveal = true
 		r.focused = false
 		return
@@ -328,9 +328,9 @@ func (v *view) acceptName(result loadResult) {
 			failed := v.applyArchivePanels(result, request.archiveLocations)
 			r.finished = true
 			if failed {
-				v.showFeedback(r.panel, feedback.Warning, "Renamed; refresh failed")
+				v.announceResult(r.panel, feedback.Warning, "Renamed; refresh failed")
 			} else {
-				v.showFeedback(r.panel, feedback.Success, success)
+				v.announceResult(r.panel, feedback.Success, success)
 			}
 			return
 		}
@@ -354,9 +354,9 @@ func (v *view) acceptName(result loadResult) {
 		if result.request.create != nil {
 			message = "Created; refresh failed"
 		}
-		v.showFeedback(r.panel, feedback.Warning, message)
+		v.announceResult(r.panel, feedback.Warning, message)
 	} else {
-		v.showFeedback(r.panel, feedback.Success, success)
+		v.announceResult(r.panel, feedback.Success, success)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestNotificationAnimationOffKeepsMessagesAndSounds(t *testing.T) {
 		}
 		baseline := len(recorded.played)
 		now := time.Unix(1000, 0)
-		v.showFeedback(1, tc.kind, "Operation result")
+		v.announceResult(1, tc.kind, "Operation result")
 		for _, elapsed := range []time.Duration{0, time.Second, 24 * time.Hour} {
 			frame, owns := v.panels[1].feedback.Frame(now.Add(elapsed), v.appearance.Feedback)
 			if !owns || frame.Text != "Operation result" || !frame.Next.IsZero() || frame.Started {

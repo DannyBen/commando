@@ -1,10 +1,12 @@
 package sound
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"math"
 	"sync"
+	"time"
 
 	"github.com/dannyben/commando/internal/diagnostics"
 )
@@ -12,19 +14,19 @@ import (
 type playback struct {
 	name   Name
 	volume float64
-	reset  bool // An explicit Stop remains effective if a new cue replaces it.
+	reset  bool
 }
 
-// Player owns the audio device on one worker. Playback never blocks the UI;
-// One pending cue retains the strongest/latest request. One active cue admits
-// only higher/equal-priority replacements, releasing the outgoing sound.
-// Explicit Stop clears active and releasing audio.
+// Player lets each cue finish. Requests received while a cue is pending or
+// playing are discarded; there is no replacement, priority or playback queue.
+// Only explicit Stop (mute) and Close interrupt audio.
 type Player struct {
 	requests chan playback
 	stop     chan struct{}
 	done     chan struct{}
 	once     sync.Once
-	mu       sync.Mutex // Serialize submissions, including replacement of pending cues.
+	mu       sync.Mutex // Protect admission while the worker owns playback.
+	busy     bool
 	sounds   map[Name][]byte
 }
 
@@ -60,19 +62,20 @@ func (p *Player) submit(request playback) {
 	select {
 	case <-p.stop:
 		return
+	case <-p.done:
+		return
 	default:
 	}
-	select {
-	case pending := <-p.requests:
-		if !request.reset {
-			if pending.name != "" && pending.name.Priority() < request.name.Priority() {
-				request = pending
-			} else {
-				request.reset = pending.reset
-			}
+	if request.reset {
+		select {
+		case <-p.requests:
+		default:
 		}
-	default:
+	} else if p.busy {
+		diagnostics.Record(diagnostics.Feedback, 0, "SoundSkipped", map[string]any{"cue": request.name, "reason": "busy"})
+		return
 	}
+	p.busy = true // Reserve playback before the worker receives the request.
 	select {
 	case p.requests <- request:
 	default:
@@ -120,68 +123,57 @@ type audioOutput interface {
 
 func (p *Player) runOutput(output audioOutput) {
 	var active audioPlayback
-	var source *releaseReader
-	var releasing []audioPlayback
-	var priority Priority
-	retire := func(player audioPlayback) {
-		// Join any in-flight read before retiring the player.
-		player.PauseAndStopReading()
-		traceAudioError(player.Err())
-	}
-	stop := func() {
+	// IsPlaying includes the backend's buffered audio. Check completion without
+	// blocking the UI or guessing from the source's duration.
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	var completion <-chan time.Time
+	retire := func() {
 		if active != nil {
-			retire(active)
-			active, source = nil, nil
+			active.PauseAndStopReading()
+			traceAudioError(active.Err())
+			active = nil
 		}
-		for _, player := range releasing {
-			retire(player)
-		}
-		releasing = nil
+		completion = nil
 	}
-	defer stop()
+	defer func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		retire()
+		p.busy = false
+	}()
 	for {
 		select {
 		case <-p.stop:
 			return
+		case <-completion:
+			p.mu.Lock()
+			if !active.IsPlaying() {
+				retire()
+				if len(p.requests) == 0 {
+					p.busy = false
+				}
+			}
+			p.mu.Unlock()
 		case request := <-p.requests:
 			if err := output.err(); err != nil {
 				traceAudioError(err)
 				return
 			}
-			if !request.reset && active != nil && active.IsPlaying() && request.name.Priority() > priority {
-				continue // Lower-priority requests are discarded, never deferred.
-			}
-			// Keep outgoing players reachable until their release has played.
-			live := releasing[:0]
-			for _, player := range releasing {
-				if player.IsPlaying() {
-					live = append(live, player)
-				} else {
-					retire(player)
-				}
-			}
-			clear(releasing[len(live):])
-			releasing = live
+			p.mu.Lock()
 			if request.reset {
-				stop()
-			} else if active != nil {
-				if active.IsPlaying() && source.release() {
-					releasing = append(releasing, active)
-				} else {
-					retire(active)
+				retire()
+				if len(p.requests) == 0 {
+					p.busy = false
 				}
-				active, source = nil, nil
+			} else {
+				active = output.newPlayer(bytes.NewReader(p.sounds[request.name]))
+				active.SetVolume(float64(masterGain(request.volume)))
+				active.Play()
+				completion = ticker.C
+				diagnostics.Record(diagnostics.Feedback, 0, "SoundStarted", map[string]any{"cue": request.name})
 			}
-			pcm := p.sounds[request.name]
-			gain := masterGain(request.volume)
-			if len(pcm) == 0 || gain == 0 {
-				continue
-			}
-			source = newReleaseReader(pcm)
-			active = output.newPlayer(source)
-			priority = request.name.Priority()
-			active.SetVolume(float64(gain))
-			active.Play()
+			p.mu.Unlock()
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -42,60 +43,34 @@ func TestUntaggedCommandDefaultsToClickAndRejectedCommandsStaySilent(t *testing.
 	}
 }
 
-func TestSoundActionChoosesOneOutcomeAndDoesNotReplayItsNotification(t *testing.T) {
+func TestStatusMessagesDoNotProduceAudio(t *testing.T) {
 	v := newPreviewView()
 	recorder := &recordedSounds{}
 	v.sounds = recorder
-	send, _ := panelInputFrames(v)
-	c := command{id: "test.combined", execute: func(v *view) {
-		defer v.beginSoundAction()() // Nested ownership cannot flush early.
-		v.announceInteraction(eventSelectionChanged)
-		v.announceBoolean(true)
-		v.showFeedback(0, feedback.Error, "Access denied")
-		v.announceInteraction(eventWidgetClosed)
-	}}
-	v.executeCommand(layout.Context{}, c)
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageError}) {
-		t.Fatal("action played competing cues", recorder.played)
+	send, advance := panelInputFrames(v)
+	for _, kind := range []feedback.Kind{feedback.Info, feedback.Success, feedback.Warning, feedback.Error} {
+		v.showFeedback(0, kind, "Status")
+		send()
+		advance(time.Hour)
 	}
-	send()
-	if len(recorder.played) != 1 {
-		t.Fatal("footer replayed an acknowledged sound")
-	}
-	// A later action is independent, even without advancing a clock.
-	v.executeCommand(layout.Context{}, command{execute: func(*view) {}})
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageError, sound.Click}) {
-		t.Fatal("unrelated command was coalesced with the previous action")
-	}
-}
-
-func TestSoundArbitrationPrecedesProfileGating(t *testing.T) {
-	v := newPreviewView()
-	recorder := &recordedSounds{}
-	v.sounds = recorder
-	_ = v.settingsValues.Set(settings.CatalogueDefault, settingSoundProfile, settings.Value{Number: 3})
-	v.executeCommand(layout.Context{}, command{execute: func(v *view) {
-		v.showFeedback(0, feedback.Info, "Enabled")
-		v.announceBoolean(true)
-	}})
 	if len(recorder.played) != 0 {
-		t.Fatal("a gated toggle fell back to a lower-priority Info cue", recorder.played)
+		t.Fatal("status display or rendering produced audio", recorder.played)
 	}
 }
 
-func TestSimultaneousCompletionsAnnounceErrorOnceWithoutLosingMessages(t *testing.T) {
+func TestOperationResultsAnnounceIndependentlyWithoutLosingMessages(t *testing.T) {
 	v := newPreviewView()
 	recorder := &recordedSounds{}
 	v.sounds = recorder
 	v.loader = &directoryLoader{results: make(chan loadResult, 2)}
 	v.loader.results <- loadResult{request: loadRequest{panel: 0}, err: os.ErrPermission}
-	v.loader.results <- loadResult{request: loadRequest{panel: 1, successMessage: "Ready"}, directory: browser.Directory{Path: v.panels[1].path}}
+	v.loader.results <- loadResult{request: loadRequest{panel: 1, successMessage: "Ready", announceNavigation: true}, directory: browser.Directory{Path: v.panels[1].path}}
 	v.pollLoads()
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageError}) {
-		t.Fatal("completion sounds competed or Info replaced Error", recorder.played)
+	if !slices.Equal(recorder.played, []sound.Name{sound.MessageError, sound.DirectoryNavigation}) {
+		t.Fatal("application arbitrated independent results", recorder.played)
 	}
 	if v.panels[0].feedback.Current() == nil || v.panels[1].feedback.Current() == nil {
-		t.Fatal("sound arbitration lost a panel's visible feedback")
+		t.Fatal("operation lost visible feedback")
 	}
 }
 
@@ -203,7 +178,7 @@ func TestMouseCancellationAndItsResultShareOneCue(t *testing.T) {
 	if !v.cancelInteraction(layout.Context{Ops: &ops}) || !v.interaction.idle() {
 		t.Fatal("mouse cancellation was rejected")
 	}
-	if !slices.Equal(recorder.played, []sound.Name{sound.MessageInfo}) {
+	if !slices.Equal(recorder.played, []sound.Name{sound.Click}) {
 		t.Fatal("mouse cancellation played both close and result cues", recorder.played)
 	}
 	send, _ := panelInputFrames(v)
@@ -248,5 +223,90 @@ func TestNewSessionsDefaultToSharedClick(t *testing.T) {
 	}
 	if !slices.Equal(recorder.played, []sound.Name{sound.Click, sound.Click}) {
 		t.Fatal("new session required feature-specific audio code", recorder.played)
+	}
+}
+
+func TestDirectoryArrivalOwnsNavigationIncludingAdjacentPanels(t *testing.T) {
+	for _, route := range []string{"enter", "adjacent", "new adjacent"} {
+		t.Run(route, func(t *testing.T) {
+			v := newPreviewView()
+			v.active = 0
+			p := &v.panels[0]
+			p.path, p.drives, p.archiveFolder = t.TempDir(), false, ""
+			p.items = []entry{{name: "child", file: browser.Entry{Name: "child", Directory: true}}}
+			p.selected = 0
+			v.loader = &directoryLoader{requests: make(chan loadRequest, 4)}
+			recorder := &recordedSounds{}
+			v.sounds = recorder
+			var ops op.Ops
+			gtx := layout.Context{Ops: &ops}
+			switch route {
+			case "enter":
+				v.browseKey(gtx, pressed(key.NameReturn))
+			case "adjacent":
+				v.browseKey(gtx, modified(key.NameRightArrow, key.ModCtrl))
+			case "new adjacent":
+				v.browseKey(gtx, modified(key.NameLeftArrow, key.ModCtrl))
+			}
+			if len(recorder.played) != 0 {
+				t.Fatal("navigation announced an intermediate step", recorder.played)
+			}
+			select {
+			case request := <-v.loader.requests:
+				result := loadResult{request: request, directory: browser.Directory{Path: request.path}}
+				v.acceptLoad(result)
+				v.acceptLoad(result)
+			default:
+				t.Fatal("navigation did not submit a read")
+			}
+			if !slices.Equal(recorder.played, []sound.Name{sound.DirectoryNavigation}) {
+				t.Fatal("arrival did not announce exactly once", recorder.played)
+			}
+		})
+	}
+}
+
+func TestPanelLifecycleHasOneCuePerAcceptedChange(t *testing.T) {
+	v := newPreviewView()
+	recorder := &recordedSounds{}
+	v.sounds = recorder
+	send, _ := panelInputFrames(v)
+	send(modified(key.NameRightArrow, key.ModAlt))
+	send(modified("W", key.ModCtrl))
+	send(modified("W", key.ModCtrl|key.ModShift))
+	if !slices.Equal(recorder.played, []sound.Name{sound.Opened, sound.Closed, sound.Opened}) {
+		t.Fatal("panel lifecycle emitted intermediate navigation or command cues", recorder.played)
+	}
+}
+
+func TestMovingInlineChoicesKeepsTheirSession(t *testing.T) {
+	v := newPreviewView()
+	v.choosePanelDestination(0, 1, 0, []string{"Copy here"}, func(int) string { return "" }, func(int, int) {})
+	owner := v.inlineInteraction()
+	recorder := &recordedSounds{}
+	v.sounds = recorder
+	v.navigateInlineActions(1, false)
+	if v.inlineInteraction() != owner || v.active != 2 || !slices.Equal(recorder.played, []sound.Name{sound.Navigation}) {
+		t.Fatal("moving a choice reopened its interaction", recorder.played)
+	}
+}
+
+func TestSettingsStatusTextDoesNotAddAnotherCue(t *testing.T) {
+	v := newPreviewView()
+	v.prepareSettingsSave = func(settings.Values) func() (string, error) {
+		return func() (string, error) { return "Restart Commando", nil }
+	}
+	recorder := &recordedSounds{}
+	v.sounds = recorder
+	send, _ := panelInputFrames(v)
+	send(pressed("`"), key.EditEvent{Text: "Toggle notification animation"})
+	recorder.played = nil
+	send(pressed(key.NameReturn))
+	if !slices.Equal(recorder.played, []sound.Name{sound.Disabled}) {
+		t.Fatal("setting state and status both announced", recorder.played)
+	}
+	message := v.panels[v.active].feedback.Current()
+	if message == nil || message.Text != "Restart Commando" {
+		t.Fatal("save did not display its status text")
 	}
 }

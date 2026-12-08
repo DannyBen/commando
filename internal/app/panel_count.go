@@ -61,10 +61,17 @@ func (v *view) insertPanel(index int, p panel, cutPath, cutLocation string) {
 	v.cutPanelPaths = slices.Insert(v.cutPanelPaths, index, cutPath)
 	v.cutLocations = slices.Insert(v.cutLocations, index, cutLocation)
 	v.active = index
-	v.announceInteraction(eventSelectionChanged)
 }
 
 func (v *view) addPanel(direction int) bool {
+	if !v.clonePanel(direction) {
+		return false
+	}
+	v.announceInteraction(eventWidgetOpened)
+	return true
+}
+
+func (v *view) clonePanel(direction int) bool {
 	if !v.interaction.idle() || !panelsCanChange(v) {
 		return false
 	}
@@ -106,7 +113,7 @@ func (v *view) closePanel() {
 	v.closedPanels = append(v.closedPanels, closed)
 	v.panels = slices.Delete(v.panels, index, index+1)
 	v.active = min(index, len(v.panels)-1)
-	v.announceInteraction(eventSelectionChanged)
+	v.announceInteraction(eventWidgetClosed)
 }
 
 func (v *view) reopenPanel() {
@@ -120,6 +127,7 @@ func (v *view) reopenPanel() {
 		closed.cutPath, closed.cutLocation = "", ""
 	}
 	v.insertPanel(min(closed.index, len(v.panels)), closed.panel, closed.cutPath, closed.cutLocation)
+	v.announceInteraction(eventWidgetOpened)
 	// Reconcile changes made while closed without losing surviving marks or
 	// viewport anchors. Drive refresh retains selection through its usual read.
 	if v.loader != nil {

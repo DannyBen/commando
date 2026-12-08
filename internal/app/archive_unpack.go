@@ -89,7 +89,7 @@ func (v *view) acceptUnpack(result loadResult) {
 		n.pending, n.err, v.nameEditor.ReadOnly = false, result.err, false
 		if result.err != nil && result.created.Name == "" {
 			n.focused = false
-			v.showFeedback(panel, feedback.Error, unpackError(result.err))
+			v.announceResult(panel, feedback.Error, unpackError(result.err))
 			return
 		}
 		n.finished = true
@@ -99,11 +99,11 @@ func (v *view) acceptUnpack(result loadResult) {
 		v.applyCreatedEntry(result)
 	}
 	if result.err != nil {
-		v.showFeedback(panel, feedback.Error, unpackError(result.err))
+		v.announceResult(panel, feedback.Error, unpackError(result.err))
 	} else if refreshFailed {
-		v.showFeedback(panel, feedback.Warning, "Extracted; refresh failed")
+		v.announceResult(panel, feedback.Warning, "Extracted; refresh failed")
 	} else {
-		v.showFeedback(panel, feedback.Success, "Extracted")
+		v.announceResult(panel, feedback.Success, "Extracted")
 	}
 }
 

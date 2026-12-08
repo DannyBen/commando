@@ -158,10 +158,10 @@ func (v *view) acceptMultiRename(result loadResult) {
 		if len(result.renamed) > 0 {
 			message = fmt.Sprintf("%d renamed; %s", len(result.renamed), message)
 		}
-		v.showFeedback(s.panel, feedback.Error, message)
+		v.announceResult(s.panel, feedback.Error, message)
 	} else if refreshFailed {
-		v.showFeedback(s.panel, feedback.Warning, "Renamed; refresh failed")
+		v.announceResult(s.panel, feedback.Warning, "Renamed; refresh failed")
 	} else if len(result.renamed) > 0 {
-		v.showFeedback(s.panel, feedback.Success, fmt.Sprintf("%d renamed", len(result.renamed)))
+		v.announceResult(s.panel, feedback.Success, fmt.Sprintf("%d renamed", len(result.renamed)))
 	}
 }

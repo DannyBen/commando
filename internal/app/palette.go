@@ -187,7 +187,6 @@ func (v *view) openPaletteQuery(gtx layout.Context, query string) {
 }
 
 func (v *view) choosePalette(gtx layout.Context) {
-	defer v.beginSoundAction()()
 	s := v.paletteInteraction()
 	if s == nil || s.selected < 0 || s.selected >= len(s.results) {
 		return

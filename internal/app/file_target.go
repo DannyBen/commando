@@ -53,7 +53,7 @@ func (v *view) offerFileTarget(f *fileTargeting, panel int) {
 		}
 	}
 	v.active = panel
-	v.startInlineActions(panel, max(0, row+1), "", "", []string{f.label}, func(int) {
+	v.placeInlineActions(panel, max(0, row+1), "", "", []string{f.label}, func(int) {
 		f.choose(panel, f.rows[panel])
 	}, func() { v.active = f.sourcePanel })
 	a := v.inlineInteraction()
@@ -68,7 +68,6 @@ func (v *view) offerFileTarget(f *fileTargeting, panel int) {
 	a.navigate = func(direction int, cycle bool) {
 		target := v.panelNeighbor(direction, cycle, -1)
 		if target != panel {
-			v.stopInlineActions(true)
 			v.offerFileTarget(f, target)
 		}
 	}
@@ -108,10 +107,6 @@ func (v *view) moveFileTarget(name key.Name) bool {
 
 // File clicks choose a target; only the action row or Enter executes it.
 func (v *view) retargetFile(panel, row int) {
-	defer v.beginSoundAction()()
-	previousHandoff := v.soundAction.handoff
-	v.soundAction.handoff = true
-	defer func() { v.soundAction.handoff = previousHandoff }()
 	a := v.inlineInteraction()
 	f := a.fileTarget
 	if !v.validFileTarget(f, panel, row) || panel == a.panel && row == a.subjectRow {
@@ -119,7 +114,6 @@ func (v *view) retargetFile(panel, row int) {
 	}
 	f.rows[panel] = row
 	if panel != a.panel {
-		v.stopInlineActions(true)
 		v.offerFileTarget(f, panel)
 	} else {
 		a.subjectRow, a.row = row, row+1

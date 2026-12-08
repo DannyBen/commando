@@ -58,7 +58,7 @@ func (v *view) saveThemeFile() {
 	}
 	data, err := encodeThemeSnapshot(v.settingsValues)
 	if err != nil {
-		v.showFeedback(v.active, feedback.Error, "Cannot save theme")
+		v.announceResult(v.active, feedback.Error, "Cannot save theme")
 		return
 	}
 	request := loadRequest{panel: v.active, path: filepath.Join(v.activeDataFolder, "themes"),

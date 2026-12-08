@@ -46,12 +46,12 @@ func (v *view) acceptArchiveCreate(result loadResult, session *nameSession) {
 	}
 	session.finished = true
 	if failed || result.err != nil {
-		v.showFeedback(result.request.panel, feedback.Warning, "Created; refresh failed")
+		v.announceResult(result.request.panel, feedback.Warning, "Created; refresh failed")
 	} else {
 		message := "File created"
 		if result.created.Directory {
 			message = "Folder created"
 		}
-		v.showFeedback(result.request.panel, feedback.Success, message)
+		v.announceResult(result.request.panel, feedback.Success, message)
 	}
 }

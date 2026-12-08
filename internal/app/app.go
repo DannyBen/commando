@@ -112,7 +112,7 @@ func Run() error {
 		v.sounds = sounds
 		v.restoreSettings(settingsValues, settingsErr)
 		if folderErr != nil {
-			v.showFeedback(v.active, feedback.Error, "Cannot read data folder")
+			v.announceResult(v.active, feedback.Error, "Cannot read data folder")
 		}
 		v.prepareSettingsSave = func(values settings.Values) func() (string, error) {
 			state := v.sessionState(tracker.snapshot())

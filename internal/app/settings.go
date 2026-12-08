@@ -48,7 +48,7 @@ func (v *view) restoreSettings(values settings.Values, err error) {
 	case errors.Is(err, settings.ErrRange):
 		message = "Settings: value outside range"
 	}
-	v.showFeedback(v.active, feedback.Error, message)
+	v.announceResult(v.active, feedback.Error, message)
 }
 
 // Application bindings identify leaves; defaults and UI definitions live in TOML.
@@ -612,7 +612,6 @@ func (v *view) applySettingDraft(gtx layout.Context) bool {
 	return true
 }
 func (v *view) finishSettingsWidget(gtx layout.Context, save bool) {
-	defer v.beginSoundAction()()
 	s := v.settingsInteraction()
 	if s == nil || s.pending {
 		return
@@ -738,7 +737,6 @@ func (v *view) finishSettingsWidget(gtx layout.Context, save bool) {
 }
 
 func (v *view) acceptSettingsSave(s *settingsSession, message string, err error) {
-	defer v.beginSoundAction()()
 	if v.settingsInteraction() != s {
 		return
 	}
@@ -756,7 +754,7 @@ func (v *view) acceptSettingsSave(s *settingsSession, message string, err error)
 		v.settingsValues = s.commit.Clone()
 		v.applySettings()
 	}
-	v.resolveInteraction(s, s.afterSave != nil || message != "")
+	v.resolveInteraction(s, s.afterSave != nil)
 	if s.afterSave != nil {
 		s.afterSave()
 		return

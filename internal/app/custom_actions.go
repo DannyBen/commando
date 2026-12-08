@@ -47,7 +47,7 @@ func (v *view) customActionCommands() []command {
 				rule, ok := v.customActionRule(id)
 				return ok && terminalReady(v) && len(v.panels[v.active].customActionTargets(rule)) > 0
 			},
-			execute: func(v *view) { v.runCustomAction(id) },
+			soundEvent: eventSoundOwned, execute: func(v *view) { v.runCustomAction(id) },
 		}))
 	}
 	return catalogue
@@ -104,7 +104,7 @@ func (v *view) runCustomAction(id string) {
 	}
 	arguments, err := settings.ActionArguments(rule.Arguments, paths)
 	if err != nil {
-		v.showFeedback(v.active, feedback.Error, "Invalid action arguments")
+		v.announceResult(v.active, feedback.Error, "Invalid action arguments")
 		return
 	}
 	request := &customActionRequest{program: rule.Program, terminal: rule.Terminal}
@@ -127,6 +127,7 @@ func (v *view) runCustomAction(id string) {
 func (v *view) acceptCustomAction(result loadResult) {
 	v.panels[result.request.panel].loading = false
 	if result.err == nil {
+		v.announceInteraction(eventCommandActivated)
 		return
 	}
 	message := "Cannot start action"
@@ -140,5 +141,5 @@ func (v *view) acceptCustomAction(result loadResult) {
 	case errors.Is(result.err, os.ErrNotExist):
 		message = "Action program not found"
 	}
-	v.showFeedback(result.request.panel, feedback.Error, message)
+	v.announceResult(result.request.panel, feedback.Error, message)
 }

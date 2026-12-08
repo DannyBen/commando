@@ -79,12 +79,12 @@ func (v *view) acceptCalculateSize(result loadResult) {
 		case errors.Is(result.err, fs.ErrNotExist):
 			message = "Entry not found"
 		}
-		v.showFeedback(s.panel, feedback.Error, message)
+		v.announceResult(s.panel, feedback.Error, message)
 	} else {
 		if result.folderSizes != nil {
 			v.applyFolderSizes(result.folderSizes)
 		}
-		v.showFeedback(s.panel, feedback.Success, sizeResultLabel(result.size))
+		v.announceResult(s.panel, feedback.Success, sizeResultLabel(result.size))
 	}
 }
 

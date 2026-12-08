@@ -59,9 +59,7 @@ func (v *view) startInteraction(session interactionSession) bool {
 		return false
 	}
 	event := openingSoundEvent(session)
-	if v.soundAction == nil || !v.soundAction.handoff {
-		v.announceInteraction(event)
-	}
+	v.announceInteraction(event)
 	return true
 }
 
@@ -72,7 +70,7 @@ func (v *view) finishInteraction(session interactionSession) bool {
 	// Only sessions explicitly opening a UI element get a corresponding Close.
 	// Editing, inline choices and other sessions use the generic click fallback.
 	event := openingSoundEvent(session)
-	if (v.soundAction == nil || !v.soundAction.handoff) && event != eventSoundOwned {
+	if event != eventSoundOwned {
 		closing := eventCommandActivated
 		switch event {
 		case eventWidgetOpened, eventPaletteOpened, eventQuestionOpened:
@@ -305,7 +303,6 @@ func (v *view) focusInteraction(gtx layout.Context) {
 // (restoring a draft viewport, cancelling a copy, returning to the source pane).
 // A submitted name mutation must finish before its editor can be left.
 func (v *view) cancelInteraction(gtx layout.Context) bool {
-	defer v.beginSoundAction()() // Mouse cancellation may also produce a footer result.
 	switch s := v.interaction.current.(type) {
 	case *sizeSession:
 		return false // Only Escape or closing cancels; retain ownership until completion.
@@ -342,7 +339,6 @@ func (v *view) cancelInteraction(gtx layout.Context) bool {
 // Escape uses the same session cancellation as other input routes, with one
 // semantic cue. Submitted name mutations remain protected until reconciliation.
 func (v *view) escape(gtx layout.Context) {
-	defer v.beginSoundAction()()
 	if s, ok := v.interaction.current.(*sizeSession); ok {
 		s.cancel()
 		return
@@ -373,10 +369,10 @@ func (v *view) escape(gtx layout.Context) {
 		}
 		v.dismissFeedback()
 		v.stopMultiRename(gtx)
-		v.announceInteraction(eventCancelled)
 		return
 	}
 	v.dismissFeedback()
+	previous := v.interaction.current
 	if s := v.settingsInteraction(); s != nil {
 		if s.importing {
 			v.finishSettingsWidget(gtx, false)
@@ -412,7 +408,7 @@ func (v *view) escape(gtx layout.Context) {
 	} else if !v.cancelInteraction(gtx) {
 		return
 	}
-	if v.sounds != nil {
+	if previous == v.interaction.current {
 		v.announceInteraction(eventCancelled)
 	}
 	// Cancellation may produce a footer result, such as Copy cancelled. Its

@@ -126,7 +126,7 @@ func (v *view) acceptGitRead(result loadResult) {
 			v.gitDisablePending = &read.options
 			v.disableUnavailableGit()
 		} else if !read.automatic && !v.interaction.protectsListing(i) {
-			v.showFeedback(i, feedback.Error, result.gitErr.Error())
+			v.announceResult(i, feedback.Error, result.gitErr.Error())
 		}
 		return
 	}
@@ -149,5 +149,5 @@ func (v *view) disableUnavailableGit() {
 	}
 	v.gitDisablePending = nil
 	v.toggleBooleanSetting(settingGitEnabled)
-	v.showFeedback(v.active, feedback.Error, "Git integration disabled")
+	v.announceResult(v.active, feedback.Error, "Git integration disabled")
 }

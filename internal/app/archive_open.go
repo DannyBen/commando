@@ -36,6 +36,6 @@ func (v *view) acceptArchiveOpen(result loadResult) {
 	p.loading = false
 	p.feedback.Complete()
 	if result.err != nil {
-		v.showFeedback(result.request.panel, feedback.Error, "Failed to open")
+		v.announceResult(result.request.panel, feedback.Error, "Failed to open")
 	}
 }
