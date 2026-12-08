@@ -1260,7 +1260,8 @@ lines = [
 
 ["palette.entry.paste"]
 lines = [
-  "Copy or move clipboard files here, or save an image as PNG or a URL as a shortcut",
+  "Copy or move clipboard files here",
+  "Save images as PNG, text as TXT, or URLs as shortcuts",
 ]
 
 ["palette.entry.paste_shortcut"]

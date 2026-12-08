@@ -89,11 +89,11 @@ func TestURLPasteCancelAndCollisionRetry(t *testing.T) {
 	}
 }
 
-func TestURLPasteIgnoresUnrelatedTextAndPasteShortcut(t *testing.T) {
+func TestTextPasteIgnoresEmptyClipboardAndPasteShortcut(t *testing.T) {
 	for _, tc := range []struct {
 		text string
 		mods key.Modifiers
-	}{{"just text", key.ModCtrl}, {"https://example.com", key.ModCtrl | key.ModShift}} {
+	}{{"", key.ModCtrl}, {"just text", key.ModCtrl | key.ModShift}, {"https://example.com", key.ModCtrl | key.ModShift}} {
 		v, _, _ := clipboardView(t)
 		v.loader.readClipboard = func() (browser.FileClipboard, error) { return browser.FileClipboard{Text: tc.text}, nil }
 		send, _ := panelInputFrames(v)
@@ -101,7 +101,7 @@ func TestURLPasteIgnoresUnrelatedTextAndPasteShortcut(t *testing.T) {
 		waitLoaded(t, v, 0)
 		send()
 		if v.pendingNameDraft != nil || v.nameInteraction() != nil || v.transferPending || v.panels[0].feedback.Current().Text != "Nothing to paste" {
-			t.Fatal("unrelated text or Paste shortcut created URL draft")
+			t.Fatal("empty clipboard or Paste shortcut created a text draft")
 		}
 	}
 }

@@ -111,6 +111,10 @@ func (l *directoryLoader) fileOperation(request loadRequest) loadResult {
 			result.request.fileDraft = &fileDraftRequest{name: name, data: data}
 			return result
 		}
+		if snapshot.Text != "" {
+			result.request.fileDraft = &fileDraftRequest{name: "file.txt", data: []byte(snapshot.Text)}
+			return result
+		}
 	}
 	if len(snapshot.Paths) == 0 {
 		result.err = browser.ErrNoClipboardFiles
