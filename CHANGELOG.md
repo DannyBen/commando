@@ -1,6 +1,18 @@
 Changelog
 ========================================
 
+v0.8.1 - 2026-12-08
+----------------------------------------
+
+- Fix possible blank folder icon [`e190c34`](https://github.com/dannyben/commando/commit/e190c34)
+- Auto-disable git integration when git.exe is not found [`f2797d0`](https://github.com/dannyben/commando/commit/f2797d0)
+- Improve sound replacement with a release envelope [`1179472`](https://github.com/dannyben/commando/commit/1179472)
+- Simplify sound conflict resolution [`4ba3c33`](https://github.com/dannyben/commando/commit/4ba3c33)
+- Improve fuzzy folder search by ranking full paths [`7218493`](https://github.com/dannyben/commando/commit/7218493)
+- Paste plain text as new text files [`30631c8`](https://github.com/dannyben/commando/commit/30631c8)
+- Compare [`v0.8.0..v0.8.1`](https://github.com/dannyben/commando/compare/v0.8.0..v0.8.1)
+
+
 v0.8.0 - 2026-11-13
 ----------------------------------------
 
