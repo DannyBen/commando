@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -95,7 +94,8 @@ func (h *visitedFolders) forget(path string) {
 	}
 }
 
-// Folder names rank before broader path matches. Recency breaks equal scores.
+// Match full paths so parent context participates in ranking. Recency breaks
+// equal scores.
 func (h visitedFolders) best(query string) string {
 	matches := h.matches(query)
 	if len(matches) == 0 {
@@ -114,15 +114,8 @@ func (h visitedFolders) matches(query string) []string {
 	}
 	var candidates []candidate
 	for _, path := range h {
-		name := filepath.Base(path)
-		score := math.Inf(-1)
-		if result, ok := fuzzy.Match(query, name); ok {
-			score = 1000 + result.Score
-		} else if result, ok := fuzzy.Match(query, path); ok {
-			score = result.Score
-		}
-		if !math.IsInf(score, -1) {
-			candidates = append(candidates, candidate{path, score})
+		if result, ok := fuzzy.Match(query, path); ok {
+			candidates = append(candidates, candidate{path, result.Score})
 		}
 	}
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].score > candidates[j].score })

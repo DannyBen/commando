@@ -6,8 +6,33 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
+
+func TestVisitedFoldersRankFullPaths(t *testing.T) {
+	for _, separator := range []string{`\`, "/"} {
+		t.Run(separator, func(t *testing.T) {
+			path := func(value string) string { return strings.ReplaceAll(value, `\`, separator) }
+			commando := path(`W:\go\commando`)
+			portable := path(`D:\Portable\Commando`)
+			command := path(`W:\gems\bashly\lib\bashly\views\command`)
+			// All competitors were visited more recently than the development folder.
+			history := visitedFolders{portable, command, path(`W:\go\commando\dist`), commando}
+			for query, want := range map[string]string{
+				"command":      commando,
+				"commando":     commando,
+				"gocomm":       commando,
+				"portablecomm": portable,
+				"viewscommand": command,
+			} {
+				if got := history.best(query); got != want {
+					t.Errorf("query %q: got %q, want %q", query, got, want)
+				}
+			}
+		})
+	}
+}
 
 func TestVisitedFoldersDisabledLeavesDiskUntouched(t *testing.T) {
 	for _, filename := range []string{visitedFoldersFile, previousVisitedFoldersFile} {
