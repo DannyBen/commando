@@ -44,14 +44,18 @@ func (p *testPlayback) IsPlaying() bool {
 }
 
 type testOutput struct {
-	players chan *testPlayback
-	checks  chan struct{}
-	current *testPlayback // Accessed only by the audio worker.
-	overlap atomic.Bool
+	beforeCreate func()
+	players      chan *testPlayback
+	checks       chan struct{}
+	current      *testPlayback // Accessed only by the audio worker.
+	overlap      atomic.Bool
 }
 
 func (o *testOutput) err() error { o.checks <- struct{}{}; return nil }
 func (o *testOutput) newPlayer(r io.Reader) audioPlayback {
+	if o.beforeCreate != nil {
+		o.beforeCreate()
+	}
 	if o.current != nil {
 		select {
 		case <-o.current.stopped:
@@ -174,6 +178,45 @@ func TestPlayingSoundFinishesWithoutInterferenceOrDeferredCues(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStalledBackendDoesNotBlockPlayOrStop(t *testing.T) {
+	p, o := testPlayer(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	o.beforeCreate = sync.OnceFunc(func() {
+		close(entered)
+		<-release
+	})
+	p.Play(Opened, 50)
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("backend did not start")
+	}
+
+	submitted := make(chan struct{})
+	go func() {
+		p.Play(Click, 50)
+		p.Stop()
+		p.Play(MessageError, 50)
+		close(submitted)
+	}()
+	select {
+	case <-submitted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("UI requests waited for the backend")
+	}
+	unblock()
+	active, _ := nextPlayback(t, o)
+	waitAudioIdle(t, p)
+	assertPlaybackStopped(t, active)
+	if len(o.players) != 0 {
+		t.Fatal("busy requests played after the stall")
+	}
+	p.Play(Navigation, 50)
+	nextPlayback(t, o)
 }
 
 func TestConcurrentRequestsAdmitOnlyOneCue(t *testing.T) {

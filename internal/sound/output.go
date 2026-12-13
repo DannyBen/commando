@@ -3,7 +3,6 @@ package sound
 import (
 	"io"
 	"sync"
-	"time"
 
 	"github.com/ebitengine/oto/v3"
 )
@@ -21,7 +20,7 @@ func sharedOutput() (*oto.Context, <-chan struct{}, error) {
 	device.once.Do(func() {
 		device.context, device.ready, device.err = oto.NewContext(&oto.NewContextOptions{
 			SampleRate: sampleRate, ChannelCount: 1, Format: oto.FormatSignedInt16LE,
-			BufferSize: 20 * time.Millisecond, ApplicationName: "Commando",
+			ApplicationName: "Commando",
 		})
 	})
 	return device.context, device.ready, device.err
@@ -31,7 +30,7 @@ type otoOutput struct{ context *oto.Context }
 
 func (o otoOutput) err() error { return o.context.Err() }
 func (o otoOutput) newPlayer(reader io.Reader) audioPlayback {
-	player := o.context.NewPlayer(reader)
-	player.SetBufferSize(sampleRate * 2 / 100) // 10 ms of source PCM.
-	return player
+	// Oto's default source buffer fits each complete cue. A smaller buffer
+	// can leave silence mid-cue when the device requests a larger block.
+	return o.context.NewPlayer(reader)
 }

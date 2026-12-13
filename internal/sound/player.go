@@ -25,7 +25,7 @@ type Player struct {
 	stop     chan struct{}
 	done     chan struct{}
 	once     sync.Once
-	mu       sync.Mutex // Protect admission while the worker owns playback.
+	mu       sync.Mutex // Admission only. Never hold across backend calls.
 	busy     bool
 	sounds   map[Name][]byte
 }
@@ -58,11 +58,12 @@ func (p *Player) Stop() { p.submit(playback{reset: true}) }
 
 func (p *Player) submit(request playback) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	select {
 	case <-p.stop:
+		p.mu.Unlock()
 		return
 	case <-p.done:
+		p.mu.Unlock()
 		return
 	default:
 	}
@@ -72,6 +73,7 @@ func (p *Player) submit(request playback) {
 		default:
 		}
 	} else if p.busy {
+		p.mu.Unlock()
 		diagnostics.Record(diagnostics.Feedback, 0, "SoundSkipped", map[string]any{"cue": request.name, "reason": "busy"})
 		return
 	}
@@ -80,6 +82,7 @@ func (p *Player) submit(request playback) {
 	case p.requests <- request:
 	default:
 	}
+	p.mu.Unlock()
 }
 
 func (p *Player) Close() {
@@ -123,8 +126,7 @@ type audioOutput interface {
 
 func (p *Player) runOutput(output audioOutput) {
 	var active audioPlayback
-	// IsPlaying includes the backend's buffered audio. Check completion without
-	// blocking the UI or guessing from the source's duration.
+	// Check mixer completion without guessing from the source's duration.
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	var completion <-chan time.Time
@@ -135,37 +137,27 @@ func (p *Player) runOutput(output audioOutput) {
 			active = nil
 		}
 		completion = nil
-	}
-	defer func() {
+		// A Stop submitted during playback or cleanup still owns the slot.
 		p.mu.Lock()
-		defer p.mu.Unlock()
-		retire()
-		p.busy = false
-	}()
+		p.busy = len(p.requests) != 0
+		p.mu.Unlock()
+	}
+	defer retire()
 	for {
 		select {
 		case <-p.stop:
 			return
 		case <-completion:
-			p.mu.Lock()
 			if !active.IsPlaying() {
 				retire()
-				if len(p.requests) == 0 {
-					p.busy = false
-				}
 			}
-			p.mu.Unlock()
 		case request := <-p.requests:
 			if err := output.err(); err != nil {
 				traceAudioError(err)
 				return
 			}
-			p.mu.Lock()
 			if request.reset {
 				retire()
-				if len(p.requests) == 0 {
-					p.busy = false
-				}
 			} else {
 				active = output.newPlayer(bytes.NewReader(p.sounds[request.name]))
 				active.SetVolume(float64(masterGain(request.volume)))
@@ -173,7 +165,6 @@ func (p *Player) runOutput(output audioOutput) {
 				completion = ticker.C
 				diagnostics.Record(diagnostics.Feedback, 0, "SoundStarted", map[string]any{"cue": request.name})
 			}
-			p.mu.Unlock()
 		}
 	}
 }
